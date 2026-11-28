@@ -1,1 +1,3 @@
 # Jimma University Clinic Information System
+
+JUCIS (Jimma University Clinic Information System) is a web-based patient record and visit system for the Jimma University Clinic. Reception staff look up students by university ID, register first-time students with a unique Patient Record Number, and place them in a waiting queue. Doctors, including on a phone, open the patient's visit history and record the diagnosis, prescriptions and clinical notes, then complete the visit. Administrators manage staff accounts and review the audit log. Role-based access is enforced on the server, so receptionists see only basic student information and the queue. It is built with Next.js, TypeScript, Tailwind CSS, Prisma and PostgreSQL, with authentication through Clerk.
