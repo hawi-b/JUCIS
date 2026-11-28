@@ -1,1 +1,1 @@
-# Clinic-assistant
+# Jimma University Clinic Information System
