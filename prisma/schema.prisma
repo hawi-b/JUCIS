@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  RECEPTIONIST
+  DOCTOR
+  ADMIN
+}
+
+enum VisitStatus {
+  WAITING
+  WITH_DOCTOR
+  COMPLETED
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  role      Role
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  visits    Visit[]    // visits where this user is the doctor
+  auditLogs AuditLog[]
+}
+
+model Student {
+  id            String   @id @default(cuid())
+  studentId     String   @unique // university student ID
+  patientNumber String   @unique @default(dbgenerated("('JU-'::text || lpad((nextval('patient_number_seq'::regclass))::text, 6, '0'::text))"))
+  firstName     String
+  lastName      String
+  sex           Sex
+  dateOfBirth   DateTime @db.Date
+  faculty       String
+  department    String
+  academicYear  Int
+  phone         String?
+  email         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  visits Visit[]
+}
+
+model Visit {
+  id          String      @id @default(cuid())
+  studentId   String      // FK to Student.id, not the university ID
+  doctorId    String?
+  reason      String
+  status      VisitStatus @default(WAITING)
+  createdAt   DateTime    @default(now())
+  completedAt DateTime?
+
+  student        Student        @relation(fields: [studentId], references: [id])
+  doctor         User?          @relation(fields: [doctorId], references: [id])
+  medicalRecord  MedicalRecord?
+  prescriptions  Prescription[]
+
+  @@index([studentId])
+  @@index([doctorId])
+  @@index([status, createdAt])
+}
+
+model MedicalRecord {
+  id        String  @id @default(cuid())
+  visitId   String  @unique // one record per visit
+  diagnosis String  @db.Text
+  notes     String? @db.Text
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+}
+
+model Prescription {
+  id           String  @id @default(cuid())
+  visitId      String
+  medication   String
+  dosage       String
+  frequency    String
+  duration     String
+  instructions String? @db.Text
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  action       String
+  resourceType String
+  resourceId   String?
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+}
