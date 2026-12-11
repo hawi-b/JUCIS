@@ -1,0 +1,167 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: #eef4fa;
+    color: #263445;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    width: min(760px, 100%);
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 5px 20px #00000015;
+}
+
+.form-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 24px 30px;
+    border-bottom: 1px solid #eeeeee;
+}
+
+.header-icon {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: #2864a5;
+    color: white;
+    font-weight: bold;
+}
+
+.eyebrow {
+    margin: 0 0 5px;
+    color: #667788;
+    font-size: 13px;
+}
+
+h1 {
+    margin: 0;
+    color: #2864a5;
+    font-size: 26px;
+}
+
+form {
+    padding: 25px 30px;
+}
+
+fieldset {
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+fieldset+fieldset {
+    margin-top: 25px;
+    padding-top: 20px;
+    border-top: 1px solid #eeeeee;
+}
+
+legend {
+    margin-bottom: 15px;
+    color: #2864a5;
+    font-weight: bold;
+}
+
+.form-group {
+    min-width: 0;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px;
+    margin-top: 15px;
+}
+
+.form-row--three {
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 0;
+}
+
+label {
+    display: block;
+    margin-bottom: 7px;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+input,
+select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccd5df;
+    border-radius: 7px;
+    font: inherit;
+}
+
+input:focus,
+select:focus {
+    outline: 2px solid #9bbce0;
+    border-color: #2864a5;
+}
+
+.form-status {
+    margin-top: 18px;
+    color: #2864a5;
+    font-weight: bold;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+button {
+    padding: 12px 20px;
+    border-radius: 7px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.button-primary {
+    background: #2864a5;
+    color: white;
+    border: none;
+}
+
+.button-secondary {
+    background: white;
+    color: #263445;
+    border: 1px solid #ccd5df;
+}
+
+@media (max-width: 680px) {
+
+    .form-row,
+    .form-row--three {
+        grid-template-columns: 1fr;
+    }
+
+    .form-header,
+    form {
+        padding: 20px;
+    }
+}
+
+@media (max-width: 420px) {
+    .form-actions {
+        flex-direction: column-reverse;
+    }
+
+    .form-actions button {
+        width: 100%;
+    }
+}

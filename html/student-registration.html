@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Registration - JUCIS</title>
+    <link rel="stylesheet" href="../html/style .css">
+</head>
+
+<body>
+
+    <div class="container">
+        <header class="form-header">
+            <span class="header-icon" aria-hidden="true">JU</span>
+            <div>
+                <p class="eyebrow">Jimma University Clinic</p>
+                <h1>Student Registration</h1>
+            </div>
+        </header>
+
+        <form id="registrationForm">
+            <fieldset>
+                <legend>Personal information</legend>
+
+                <div class="form-row form-row--three">
+                    <div class="form-group">
+                        <label for="studentId">Student ID</label>
+                        <input id="studentId" name="studentId" type="text" placeholder="e.g. JU/12345/16"
+                            autocomplete="off" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="firstName">First name</label>
+                        <input id="firstName" name="firstName" type="text" placeholder="Enter first name"
+                            autocomplete="given-name" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lastName">Last name</label>
+                        <input id="lastName" name="lastName" type="text" placeholder="Enter last name"
+                            autocomplete="family-name" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="gender">Gender</label>
+                        <select id="gender" name="gender" required>
+                            <option value="" selected disabled>Select gender</option>
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="dateOfBirth">Date of birth</label>
+                        <input id="dateOfBirth" name="dateOfBirth" type="date" required>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Academic and contact details</legend>
+
+                <div class="form-group">
+                    <label for="department">Department</label>
+                    <input id="department" name="department" type="text" placeholder="Enter department"
+                        autocomplete="organization" required>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="phone">Phone number</label>
+                        <input id="phone" name="phone" type="tel" placeholder="+251 9XX XXX XXX" autocomplete="tel">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="email">Email address</label>
+                        <input id="email" name="email" type="email" placeholder="name@ju.edu.et" autocomplete="email">
+                    </div>
+                </div>
+            </fieldset>
+
+            <p id="formStatus" role="status" aria-live="polite"></p>
+
+            <div class="form-actions">
+                <button type="reset" class="button-secondary">Clear</button>
+                <button type="submit" class="button-primary">Register student</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        const registrationForm = document.getElementById("registrationForm");
+        const formStatus = document.getElementById("formStatus");
+
+        registrationForm.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            if (registrationForm.checkValidity()) {
+                formStatus.textContent =
+                    "Form validated successfully! Ready for registration.";
+            }
+        });
+    </script>
+</body>
+
+</html>
