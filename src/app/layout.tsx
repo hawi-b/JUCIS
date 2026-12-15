@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <ClerkProvider>
+    <ClerkProvider signInUrl="/sign-in" signInFallbackRedirectUrl="/">
       <html lang="en" className="h-full font-sans antialiased">
         <body className="min-h-full flex flex-col">{children}</body>
       </html>

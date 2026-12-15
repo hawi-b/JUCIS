@@ -1,4 +1,5 @@
 import "server-only";
+import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/db";
 import type { Role, User } from "@/generated/prisma/client";
@@ -119,4 +120,24 @@ export async function getShellAuthState(): Promise<ShellAuthState> {
     }
     throw error;
   }
+}
+
+/**
+ * Maps UnauthorizedError (401) and ForbiddenError (403) to JSON responses with
+ * Cache-Control: no-store. Re-throws any unexpected errors.
+ */
+export function toAuthErrorResponse(error: unknown): NextResponse {
+  if (error instanceof UnauthorizedError) {
+    return NextResponse.json(
+      { error: error.message },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (error instanceof ForbiddenError) {
+    return NextResponse.json(
+      { error: error.message },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  throw error;
 }
