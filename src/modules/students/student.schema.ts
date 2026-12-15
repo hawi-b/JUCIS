@@ -145,3 +145,23 @@ export type RegisterStudentInput = z.infer<typeof registerStudentSchema>;
 export type StudentFieldErrors = Partial<
   Record<keyof RegisterStudentInput, string>
 >;
+
+export const searchStudentSchema = z.object({
+  query: z
+    .string({ message: "University ID or Patient Number is required" })
+    .trim()
+    .min(2, "Enter at least 2 characters to search")
+    .max(64, "Search query must be at most 64 characters"),
+});
+
+export type SearchStudentInput = z.infer<typeof searchStudentSchema>;
+
+export type SearchStudentFieldErrors = Partial<
+  Record<keyof SearchStudentInput, string>
+>;
+
+export const studentRecordIdSchema = z
+  .string({ message: "Student record ID is required" })
+  .trim()
+  .min(1, "Student record ID is required")
+  .max(64, "Student record ID is invalid");

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
   Button,
   Card,
@@ -10,10 +9,9 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  Field,
-  Input,
   Tag,
 } from "@/components/ui";
+import { StudentSearchCard } from "@/modules/students/components/StudentSearchCard";
 
 export interface ReceptionVisitCounts {
   waiting: number;
@@ -251,51 +249,13 @@ export function ReceptionDashboardClient({
         aria-label="Reception workspace"
         className="grid grid-cols-1 gap-6 lg:grid-cols-2"
       >
-        <Card className="min-w-0 self-start">
-          <CardHeader>
-            <CardTitle>Find a student</CardTitle>
-            <CardDescription>
-              Filter today&apos;s waiting queue or register a new student for
-              check-in.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Field
-              label="University ID or Patient Number"
-              htmlFor="reception-queue-search"
-              hint="Filters the active queue by student name, University ID, patient number, or reason."
-            >
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  id="reception-queue-search"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="RU1234/14 or JU-000001"
-                  className="min-w-0 flex-1"
-                />
-                {searchQuery ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => setSearchQuery("")}
-                    className="shrink-0"
-                  >
-                    Clear
-                  </Button>
-                ) : null}
-              </div>
-            </Field>
-
-            <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-              <Link
-                href="/reception/students/new"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#163E9C] to-[#2563EB] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:from-[#133485] hover:to-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400"
-              >
-                Register New Student
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+        <StudentSearchCard
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          canRegisterNewStudent
+          description="Search registered students by University ID or Patient Number, or filter today's waiting queue."
+          hint="Type to filter today's queue, or press Search to open a student's profile."
+        />
 
         <Card className="min-w-0">
           <CardHeader>

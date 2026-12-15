@@ -4,9 +4,12 @@ import { AuditAction, recordAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import {
   registerStudentSchema,
+  searchStudentSchema,
+  studentRecordIdSchema,
+  type SearchStudentFieldErrors,
   type StudentFieldErrors,
 } from "./student.schema";
-import type { SafeStudent } from "./student.types";
+import type { SafeStudent, StudentProfileResult } from "./student.types";
 
 /**
  * Explicit demographic-only projection for Student queries.
@@ -145,4 +148,86 @@ export async function registerStudent(
 
     throw error;
   }
+}
+
+export type SearchStudentResult =
+  | { ok: true; found: true; student: SafeStudent }
+  | { ok: true; found: false; student: null }
+  | {
+      ok: false;
+      code: "VALIDATION_ERROR";
+      error: string;
+      fieldErrors: SearchStudentFieldErrors;
+    };
+
+/**
+ * Finds a registered student by exact case-insensitive match on University ID
+ * (`studentId`) or Patient Number (`patientNumber`), returning demographics only.
+ */
+export async function searchStudentByIdentifier(
+  rawInput: unknown,
+): Promise<SearchStudentResult> {
+  const parsed = searchStudentSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message ?? "Enter a valid search query.";
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      error: firstMessage,
+      fieldErrors: {
+        query: firstMessage,
+      },
+    };
+  }
+
+  const { query } = parsed.data;
+
+  const student = await prisma.student.findFirst({
+    where: {
+      OR: [
+        { studentId: { equals: query, mode: "insensitive" } },
+        { patientNumber: { equals: query, mode: "insensitive" } },
+      ],
+    },
+    select: SAFE_STUDENT_SELECT,
+  });
+
+  if (!student) {
+    return { ok: true, found: false, student: null };
+  }
+
+  return { ok: true, found: true, student };
+}
+
+/**
+ * Fetches a student's demographic-only profile by opaque record ID (`Student.id`).
+ * Used for RECEPTIONIST and ADMIN views; never selects visits or clinical records.
+ */
+export async function getStudentProfileById(
+  rawId: string,
+): Promise<StudentProfileResult> {
+  const parsed = studentRecordIdSchema.safeParse(rawId);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      error: "Invalid student identifier.",
+    };
+  }
+
+  const student = await prisma.student.findUnique({
+    where: { id: parsed.data },
+    select: SAFE_STUDENT_SELECT,
+  });
+
+  if (!student) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      error: "Student record was not found.",
+    };
+  }
+
+  return { ok: true, student };
 }

@@ -1,4 +1,8 @@
-import type { StudentFieldErrors, StudentSex } from "./student.schema";
+import type {
+  SearchStudentFieldErrors,
+  StudentFieldErrors,
+  StudentSex,
+} from "./student.schema";
 
 /**
  * Demographic-only student projection shared across server and client boundaries.
@@ -35,3 +39,22 @@ export type RegisterStudentActionState =
       fieldErrors: StudentFieldErrors;
     }
   | { status: "error"; message: string };
+
+export type SearchStudentActionState =
+  | { status: "idle" }
+  | { status: "found"; student: SafeStudent }
+  | { status: "not_found"; message: string }
+  | {
+      status: "validation_error";
+      message: string;
+      fieldErrors: SearchStudentFieldErrors;
+    }
+  | { status: "error"; message: string };
+
+export type StudentProfileResult =
+  | { ok: true; student: SafeStudent }
+  | {
+      ok: false;
+      code: "VALIDATION_ERROR" | "NOT_FOUND";
+      error: string;
+    };
