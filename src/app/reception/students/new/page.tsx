@@ -92,7 +92,9 @@ async function StudentRegistrationContent() {
           </Link>
         </div>
 
-        <StudentRegistrationForm />
+        <StudentRegistrationForm
+          canCreateVisit={user.role === "RECEPTIONIST"}
+        />
       </div>
     </AppShell>
   );

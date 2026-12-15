@@ -17,6 +17,7 @@ import {
 } from "@/components/ui";
 import { registerStudentAction } from "../student.actions";
 import type { RegisterStudentActionState } from "../student.types";
+import { AddToWaitingQueueForm } from "@/modules/visits/components/AddToWaitingQueueForm";
 
 const INITIAL_ACTION_STATE: RegisterStudentActionState = { status: "idle" };
 
@@ -47,8 +48,10 @@ const EMPTY_VALUES: FormValues = {
 };
 
 function StudentRegistrationFormInner({
+  canCreateVisit,
   onReset,
 }: {
+  canCreateVisit: boolean;
   onReset: () => void;
 }) {
   const [state, formAction, isPending] = React.useActionState(
@@ -72,83 +75,93 @@ function StudentRegistrationFormInner({
   if (state.status === "success") {
     const { student } = state;
     return (
-      <Card accentColor="emerald">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>Student Registered</CardTitle>
-            <Tag variant="COMPLETED">Patient Number Assigned</Tag>
-          </div>
-          <CardDescription>
-            The student record has been created and assigned a unique Clinic
-            Patient Number.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="rounded-xl border border-[#A7F3D0] bg-white p-4 dark:border-emerald-800/60 dark:bg-slate-900/80">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Clinic Patient Number
-                </p>
-                <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {student.patientNumber}
-                </p>
-              </div>
-              <Tag variant="info">{student.patientNumber}</Tag>
+      <div className="space-y-6">
+        <Card accentColor="emerald">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle>Student Registered</CardTitle>
+              <Tag variant="COMPLETED">Patient Number Assigned</Tag>
             </div>
-            <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2 dark:border-slate-800">
-              <div>
-                <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Full Name
-                </dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  {student.firstName} {student.lastName}
-                </dd>
+            <CardDescription>
+              The student record has been created and assigned a unique Clinic
+              Patient Number.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="rounded-xl border border-[#A7F3D0] bg-white p-4 dark:border-emerald-800/60 dark:bg-slate-900/80">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Clinic Patient Number
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                    {student.patientNumber}
+                  </p>
+                </div>
+                <Tag variant="info">{student.patientNumber}</Tag>
               </div>
-              <div>
-                <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  University Student ID
-                </dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  {student.studentId}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Faculty &amp; Department
-                </dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  {student.faculty} — {student.department}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Academic Year
-                </dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  Year {student.academicYear}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </CardContent>
-        <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={onReset}
-            className="w-full sm:w-auto"
-          >
-            Register Another Student
-          </Button>
-          <Link
-            href="/reception"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            Back to Reception
-          </Link>
-        </CardFooter>
-      </Card>
+              <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2 dark:border-slate-800">
+                <div>
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">
+                    Full Name
+                  </dt>
+                  <dd className="font-medium text-slate-900 dark:text-slate-100">
+                    {student.firstName} {student.lastName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">
+                    University Student ID
+                  </dt>
+                  <dd className="font-medium text-slate-900 dark:text-slate-100">
+                    {student.studentId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">
+                    Faculty &amp; Department
+                  </dt>
+                  <dd className="font-medium text-slate-900 dark:text-slate-100">
+                    {student.faculty} — {student.department}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">
+                    Academic Year
+                  </dt>
+                  <dd className="font-medium text-slate-900 dark:text-slate-100">
+                    Year {student.academicYear}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </CardContent>
+          <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              type="button"
+              variant={canCreateVisit ? "outline" : "primary"}
+              onClick={onReset}
+              className="w-full sm:w-auto"
+            >
+              Register Another Student
+            </Button>
+            <Link
+              href="/reception"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Back to Reception
+            </Link>
+          </CardFooter>
+        </Card>
+
+        {canCreateVisit ? (
+          <AddToWaitingQueueForm
+            studentId={student.id}
+            patientNumber={student.patientNumber}
+            studentName={`${student.firstName} ${student.lastName}`}
+          />
+        ) : null}
+      </div>
     );
   }
 
@@ -180,16 +193,26 @@ function StudentRegistrationFormInner({
                 ) : null}
               </div>
               {state.existingStudent ? (
-                <p className="mt-1.5 text-sm text-[#78350F] dark:text-amber-300">
-                  Existing record:{" "}
-                  <span className="font-semibold">
-                    {state.existingStudent.firstName}{" "}
-                    {state.existingStudent.lastName}
-                  </span>{" "}
-                  ({state.existingStudent.studentId}) —{" "}
-                  {state.existingStudent.faculty},{" "}
-                  {state.existingStudent.department}.
-                </p>
+                <div className="mt-1.5 space-y-3">
+                  <p className="text-sm text-[#78350F] dark:text-amber-300">
+                    Existing record:{" "}
+                    <span className="font-semibold">
+                      {state.existingStudent.firstName}{" "}
+                      {state.existingStudent.lastName}
+                    </span>{" "}
+                    ({state.existingStudent.studentId}) —{" "}
+                    {state.existingStudent.faculty},{" "}
+                    {state.existingStudent.department}.
+                  </p>
+                  <div>
+                    <Link
+                      href={`/students/${state.existingStudent.id}`}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#F59E0B]/40 bg-white px-4 text-sm font-semibold text-[#92400E] transition-colors hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
+                    >
+                      Open Student Profile
+                    </Link>
+                  </div>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -423,12 +446,19 @@ function StudentRegistrationFormInner({
   );
 }
 
-export function StudentRegistrationForm() {
+export interface StudentRegistrationFormProps {
+  canCreateVisit?: boolean;
+}
+
+export function StudentRegistrationForm({
+  canCreateVisit = false,
+}: StudentRegistrationFormProps) {
   const [formKey, setFormKey] = React.useState(0);
 
   return (
     <StudentRegistrationFormInner
       key={formKey}
+      canCreateVisit={canCreateVisit}
       onReset={() => setFormKey((prev) => prev + 1)}
     />
   );
