@@ -7,11 +7,15 @@ const {
   mockCreateVisit,
   mockGetTodayQueue,
   mockTransitionVisitStatus,
+  mockRemoveWaitingVisit,
+  mockPrismaTransaction,
 } = vi.hoisted(() => ({
   mockRequireRole: vi.fn(),
   mockCreateVisit: vi.fn(),
   mockGetTodayQueue: vi.fn(),
   mockTransitionVisitStatus: vi.fn(),
+  mockRemoveWaitingVisit: vi.fn(),
+  mockPrismaTransaction: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => {
@@ -37,7 +41,9 @@ vi.mock("@/lib/auth", () => {
 });
 
 vi.mock("@/lib/db", () => ({
-  prisma: {},
+  prisma: {
+    $transaction: mockPrismaTransaction,
+  },
 }));
 
 vi.mock("@/lib/audit", () => ({
@@ -45,6 +51,7 @@ vi.mock("@/lib/audit", () => ({
     VISIT_CREATED: "VISIT_CREATED",
     VISIT_STARTED: "VISIT_STARTED",
     VISIT_COMPLETED: "VISIT_COMPLETED",
+    VISIT_REMOVED: "VISIT_REMOVED",
   },
   recordAuditLog: vi.fn(),
 }));
@@ -57,12 +64,14 @@ vi.mock("@/modules/visits/visit.service", async (importOriginal) => {
     createVisit: mockCreateVisit,
     getTodayQueue: mockGetTodayQueue,
     transitionVisitStatus: mockTransitionVisitStatus,
+    removeWaitingVisit: mockRemoveWaitingVisit,
   };
 });
 
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth";
 import { GET, POST } from "@/app/api/visits/route";
 import { PATCH } from "@/app/api/visits/[id]/status/route";
+import { DELETE } from "@/app/api/visits/[id]/route";
 import {
   createVisitSchema,
   updateVisitStatusSchema,
@@ -446,5 +455,157 @@ describe("PATCH /api/visits/[id]/status RBAC & transitions", () => {
     const json = await res.json();
     expect(json.visit.status).toBe("WITH_DOCTOR");
     expect(json.visit.doctorId).toBe("doc_1");
+  });
+});
+
+describe("DELETE /api/visits/[id] RBAC & removal", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when unauthenticated", async () => {
+    mockRequireRole.mockRejectedValueOnce(new UnauthorizedError());
+    const req = new Request("http://localhost/api/visits/visit_1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "visit_1" }) });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("returns 403 when authenticated as DOCTOR or ADMIN", async () => {
+    mockRequireRole.mockRejectedValueOnce(
+      new ForbiddenError("Insufficient role permissions"),
+    );
+    const req = new Request("http://localhost/api/visits/visit_1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "visit_1" }) });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(mockRequireRole).toHaveBeenCalledWith(["RECEPTIONIST"]);
+  });
+
+  it("returns 400 for blank or invalid visit ID", async () => {
+    mockRequireRole.mockResolvedValueOnce({ id: "rec_1", role: "RECEPTIONIST" });
+    mockRemoveWaitingVisit.mockResolvedValueOnce({
+      ok: false,
+      code: "VALIDATION_ERROR",
+      error: "Invalid visit identifier.",
+      fieldErrors: { visitId: "Visit ID is required" },
+    });
+
+    const req = new Request("http://localhost/api/visits/%20", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "   " }) });
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const json = await res.json();
+    expect(json.fieldErrors?.visitId).toBe("Visit ID is required");
+  });
+
+  it("returns 404 when visit does not exist", async () => {
+    mockRequireRole.mockResolvedValueOnce({ id: "rec_1", role: "RECEPTIONIST" });
+    mockRemoveWaitingVisit.mockResolvedValueOnce({
+      ok: false,
+      code: "NOT_FOUND",
+      error: "Visit was not found.",
+    });
+
+    const req = new Request("http://localhost/api/visits/missing", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "missing" }) });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("returns 409 when visit status is WITH_DOCTOR or COMPLETED", async () => {
+    mockRequireRole.mockResolvedValueOnce({ id: "rec_1", role: "RECEPTIONIST" });
+    mockRemoveWaitingVisit.mockResolvedValueOnce({
+      ok: false,
+      code: "CONFLICT",
+      error: "Only WAITING visits can be removed from the queue.",
+    });
+
+    const req = new Request("http://localhost/api/visits/visit_1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "visit_1" }) });
+    expect(res.status).toBe(409);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("returns 200 with { deletedId } and Cache-Control: no-store when RECEPTIONIST removes a WAITING visit", async () => {
+    mockRequireRole.mockResolvedValueOnce({ id: "rec_1", role: "RECEPTIONIST" });
+    mockRemoveWaitingVisit.mockResolvedValueOnce({
+      ok: true,
+      deletedId: "visit_1",
+    });
+
+    const req = new Request("http://localhost/api/visits/visit_1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "visit_1" }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const json = await res.json();
+    expect(json).toEqual({ deletedId: "visit_1" });
+    expect(mockRemoveWaitingVisit).toHaveBeenCalledWith("rec_1", "visit_1");
+  });
+});
+
+describe("removeWaitingVisit service guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("rejects blank visit IDs before touching Prisma", async () => {
+    const actual = await vi.importActual<typeof import("./visit.service")>(
+      "./visit.service",
+    );
+    const result = await actual.removeWaitingVisit("rec_1", "   ");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok && result.code === "VALIDATION_ERROR") {
+      expect(result.fieldErrors.visitId).toBe("Visit ID is required");
+    } else {
+      throw new Error("Expected VALIDATION_ERROR");
+    }
+    expect(mockPrismaTransaction).not.toHaveBeenCalled();
+  });
+
+  it("returns CONFLICT when the visit is not in WAITING status", async () => {
+    const actual = await vi.importActual<typeof import("./visit.service")>(
+      "./visit.service",
+    );
+    const deleteMany = vi.fn();
+    mockPrismaTransaction.mockImplementationOnce(
+      async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          visit: {
+            findUnique: vi.fn().mockResolvedValueOnce({
+              id: "visit_1",
+              status: "WITH_DOCTOR",
+            }),
+            deleteMany,
+          },
+        }),
+    );
+
+    const result = await actual.removeWaitingVisit("rec_1", "visit_1");
+    expect(result).toEqual({
+      ok: false,
+      code: "CONFLICT",
+      error: "Only WAITING visits can be removed from the queue.",
+    });
+    expect(deleteMany).not.toHaveBeenCalled();
   });
 });

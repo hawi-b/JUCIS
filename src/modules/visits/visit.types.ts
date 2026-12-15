@@ -95,3 +95,25 @@ export type TransitionVisitResult =
       code: "ILLEGAL_TRANSITION" | "CONFLICT";
       error: string;
     };
+
+export type RemoveVisitResult =
+  | {
+      ok: true;
+      deletedId: string;
+    }
+  | {
+      ok: false;
+      code: "VALIDATION_ERROR";
+      error: string;
+      fieldErrors: VisitFieldErrors;
+    }
+  | {
+      ok: false;
+      code: "NOT_FOUND";
+      error: string;
+    }
+  | {
+      ok: false;
+      code: "CONFLICT";
+      error: string;
+    };
