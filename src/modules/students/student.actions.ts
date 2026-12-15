@@ -5,8 +5,14 @@ import {
   requireRole,
   UnauthorizedError,
 } from "@/lib/auth";
-import { registerStudent } from "./student.service";
-import type { RegisterStudentActionState } from "./student.types";
+import {
+  registerStudent,
+  searchStudentByIdentifier,
+} from "./student.service";
+import type {
+  RegisterStudentActionState,
+  SearchStudentActionState,
+} from "./student.types";
 
 function getFormString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -85,6 +91,67 @@ export async function registerStudentAction(
     return {
       status: "error",
       message: "Unable to register student right now. Please try again.",
+    };
+  }
+}
+
+/**
+ * Server Action for searching a student by University ID or Patient Number.
+ * Enforces RECEPTIONIST, DOCTOR, or ADMIN role before querying.
+ */
+export async function searchStudentAction(
+  _prevState: SearchStudentActionState,
+  formData: FormData,
+): Promise<SearchStudentActionState> {
+  try {
+    await requireRole(["RECEPTIONIST", "DOCTOR", "ADMIN"]);
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return {
+        status: "error",
+        message: "Authentication required. Please sign in to continue.",
+      };
+    }
+    if (error instanceof ForbiddenError) {
+      return {
+        status: "error",
+        message: "You do not have permission to search students.",
+      };
+    }
+    return {
+      status: "error",
+      message: "Unable to verify staff permissions. Please try again.",
+    };
+  }
+
+  const query = getFormString(formData, "query");
+
+  try {
+    const result = await searchStudentByIdentifier({ query });
+
+    if (!result.ok) {
+      return {
+        status: "validation_error",
+        message: result.error,
+        fieldErrors: result.fieldErrors,
+      };
+    }
+
+    if (!result.found) {
+      return {
+        status: "not_found",
+        message: "No registered student matched that University ID or Patient Number.",
+      };
+    }
+
+    return {
+      status: "found",
+      student: result.student,
+    };
+  } catch {
+    return {
+      status: "error",
+      message: "Unable to search students right now. Please try again.",
     };
   }
 }

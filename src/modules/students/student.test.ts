@@ -5,11 +5,13 @@ vi.mock("server-only", () => ({}));
 const {
   mockRequireRole,
   mockFindUnique,
+  mockFindFirst,
   mockTransaction,
   mockRecordAuditLog,
 } = vi.hoisted(() => ({
   mockRequireRole: vi.fn(),
   mockFindUnique: vi.fn(),
+  mockFindFirst: vi.fn(),
   mockTransaction: vi.fn(),
   mockRecordAuditLog: vi.fn(),
 }));
@@ -40,6 +42,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     student: {
       findUnique: mockFindUnique,
+      findFirst: mockFindFirst,
     },
     $transaction: mockTransaction,
   },
@@ -53,9 +56,20 @@ vi.mock("@/lib/audit", () => ({
 }));
 
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth";
-import { registerStudentSchema } from "./student.schema";
-import { registerStudentAction } from "./student.actions";
-import { SAFE_STUDENT_SELECT } from "./student.service";
+import {
+  registerStudentSchema,
+  searchStudentSchema,
+  studentRecordIdSchema,
+} from "./student.schema";
+import {
+  registerStudentAction,
+  searchStudentAction,
+} from "./student.actions";
+import {
+  getStudentProfileById,
+  SAFE_STUDENT_SELECT,
+  searchStudentByIdentifier,
+} from "./student.service";
 
 const VALID_PAYLOAD = {
   studentId: "RU1234/14",
@@ -359,5 +373,116 @@ describe("registerStudentAction RBAC and service delegation", () => {
     if (result.status !== "duplicate") return;
     expect(result.existingStudent).toEqual(existingStudent);
     expect(mockTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchStudentSchema & studentRecordIdSchema", () => {
+  it("trims surrounding whitespace and accepts valid identifiers", () => {
+    const parsed = searchStudentSchema.safeParse({ query: "  RU1234/14  " });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.query).toBe("RU1234/14");
+  });
+
+  it("rejects empty, 1-char, and >64-char search queries", () => {
+    expect(searchStudentSchema.safeParse({ query: "   " }).success).toBe(false);
+    expect(searchStudentSchema.safeParse({ query: "A" }).success).toBe(false);
+    expect(
+      searchStudentSchema.safeParse({ query: "X".repeat(65) }).success,
+    ).toBe(false);
+  });
+
+  it("validates studentRecordIdSchema", () => {
+    expect(studentRecordIdSchema.safeParse("  stu_123  ").success).toBe(true);
+    expect(studentRecordIdSchema.safeParse("   ").success).toBe(false);
+    expect(studentRecordIdSchema.safeParse("X".repeat(65)).success).toBe(false);
+  });
+});
+
+describe("searchStudentAction RBAC & service delegation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns error state on UnauthorizedError without querying Prisma", async () => {
+    mockRequireRole.mockRejectedValue(new UnauthorizedError());
+
+    const result = await searchStudentAction(
+      { status: "idle" },
+      buildFormData({ query: "RU1234/14" }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("returns error state on ForbiddenError without querying Prisma", async () => {
+    mockRequireRole.mockRejectedValue(new ForbiddenError());
+
+    const result = await searchStudentAction(
+      { status: "idle" },
+      buildFormData({ query: "RU1234/14" }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("allows RECEPTIONIST, DOCTOR, and ADMIN to search", async () => {
+    const matchedStudent = {
+      id: "stu_1",
+      studentId: "RU1234/14",
+      patientNumber: "JU-000001",
+      firstName: "Abebe",
+      lastName: "Bikila",
+      sex: "MALE" as const,
+      dateOfBirth: new Date(Date.UTC(2003, 4, 14)),
+      faculty: "Institute of Technology",
+      department: "Software Engineering",
+      academicYear: 3,
+      phone: null,
+      email: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    for (const role of ["RECEPTIONIST", "DOCTOR", "ADMIN"] as const) {
+      mockRequireRole.mockResolvedValue({
+        id: `user_${role.toLowerCase()}`,
+        role,
+        isActive: true,
+      });
+      mockFindFirst.mockResolvedValue(matchedStudent);
+
+      const result = await searchStudentAction(
+        { status: "idle" },
+        buildFormData({ query: "ru1234/14" }),
+      );
+
+      expect(result).toEqual({ status: "found", student: matchedStudent });
+    }
+  });
+
+  it("searchStudentByIdentifier and getStudentProfileById use SAFE_STUDENT_SELECT only", async () => {
+    mockFindFirst.mockResolvedValue(null);
+    const searchRes = await searchStudentByIdentifier({ query: "JU-000001" });
+    expect(searchRes).toEqual({ ok: true, found: false, student: null });
+    expect(mockFindFirst).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { studentId: { equals: "JU-000001", mode: "insensitive" } },
+          { patientNumber: { equals: "JU-000001", mode: "insensitive" } },
+        ],
+      },
+      select: SAFE_STUDENT_SELECT,
+    });
+
+    mockFindUnique.mockResolvedValue(null);
+    const profileRes = await getStudentProfileById("stu_missing");
+    expect(profileRes.ok).toBe(false);
+    expect(mockFindUnique).toHaveBeenCalledWith({
+      where: { id: "stu_missing" },
+      select: SAFE_STUDENT_SELECT,
+    });
   });
 });

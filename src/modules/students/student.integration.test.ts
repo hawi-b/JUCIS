@@ -3,8 +3,22 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+const { mockRequireRole } = vi.hoisted(() => ({
+  mockRequireRole: vi.fn(),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  requireRole: mockRequireRole,
+}));
+
+import { AuditAction } from "@/lib/audit";
 import { prisma } from "@/lib/db";
-import { registerStudent } from "./student.service";
+import { getPatientHistory } from "@/modules/clinical/clinical.service";
+import {
+  getStudentProfileById,
+  registerStudent,
+  searchStudentByIdentifier,
+} from "./student.service";
 
 const RUN_TAG = `IT4_${Date.now()}`;
 const createdStudentIds: string[] = [];
@@ -181,5 +195,202 @@ describe("student registration integration (Postgres)", () => {
       where: { studentId: rollbackStudentId },
     });
     expect(persisted).toBeNull();
+  });
+});
+
+describe("student search & profile integration (Postgres)", () => {
+  let doctorId: string;
+  let searchActorId: string;
+  let searchStudentRecordId: string;
+  let searchStudentUniversityId: string;
+  let searchStudentPatientNumber: string;
+  const searchCreatedStudentIds: string[] = [];
+  const searchCreatedVisitIds: string[] = [];
+
+  beforeAll(async () => {
+    const doctor = await prisma.user.create({
+      data: {
+        name: "Dr. Search Integration",
+        email: `doc_search_${RUN_TAG.toLowerCase()}@jucis.test`,
+        role: "DOCTOR",
+        isActive: true,
+      },
+    });
+    doctorId = doctor.id;
+
+    const searchActor = await prisma.user.create({
+      data: {
+        name: "Reception Search Integration",
+        email: `rec_search_${RUN_TAG.toLowerCase()}@jucis.test`,
+        role: "RECEPTIONIST",
+        isActive: true,
+      },
+    });
+    searchActorId = searchActor.id;
+
+    searchStudentUniversityId = `RU_${RUN_TAG}_CASE`;
+    const created = await registerStudent(searchActorId, {
+      studentId: searchStudentUniversityId,
+      firstName: "Dawit",
+      lastName: "Mulugeta",
+      sex: "MALE",
+      dateOfBirth: "2002-11-04",
+      faculty: "Institute of Technology",
+      department: "Electrical Engineering",
+      academicYear: 4,
+      phone: "+251911223344",
+      email: "dawit@ju.edu.et",
+    });
+
+    if (!created.ok) {
+      throw new Error("Failed to seed student for search integration tests");
+    }
+
+    searchStudentRecordId = created.student.id;
+    searchStudentPatientNumber = created.student.patientNumber;
+    searchCreatedStudentIds.push(created.student.id);
+
+    const visit = await prisma.visit.create({
+      data: {
+        studentId: created.student.id,
+        doctorId,
+        reason: "Headache and fever",
+        status: "COMPLETED",
+        completedAt: new Date(),
+        medicalRecord: {
+          create: {
+            diagnosis: "Tension headache",
+            notes: "Hydration and rest advised",
+          },
+        },
+        prescriptions: {
+          create: [
+            {
+              medication: "Paracetamol",
+              dosage: "500mg",
+              frequency: "TID",
+              duration: "3 days",
+              instructions: "After meals",
+            },
+          ],
+        },
+      },
+    });
+    searchCreatedVisitIds.push(visit.id);
+  });
+
+  afterAll(async () => {
+    if (searchCreatedVisitIds.length > 0) {
+      await prisma.prescription.deleteMany({
+        where: { visitId: { in: searchCreatedVisitIds } },
+      });
+      await prisma.medicalRecord.deleteMany({
+        where: { visitId: { in: searchCreatedVisitIds } },
+      });
+      await prisma.visit.deleteMany({
+        where: { id: { in: searchCreatedVisitIds } },
+      });
+    }
+    if (searchCreatedStudentIds.length > 0) {
+      await prisma.auditLog.deleteMany({
+        where: {
+          resourceType: "Student",
+          resourceId: { in: searchCreatedStudentIds },
+        },
+      });
+      await prisma.student.deleteMany({
+        where: { id: { in: searchCreatedStudentIds } },
+      });
+    }
+    if (doctorId) {
+      await prisma.auditLog.deleteMany({ where: { userId: doctorId } });
+      await prisma.user.delete({ where: { id: doctorId } });
+    }
+    if (searchActorId) {
+      await prisma.auditLog.deleteMany({ where: { userId: searchActorId } });
+      await prisma.user.delete({ where: { id: searchActorId } });
+    }
+  });
+
+  it("matches studentId case-insensitively", async () => {
+    const result = await searchStudentByIdentifier({
+      query: searchStudentUniversityId.toLowerCase(),
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || !result.found) return;
+    expect(result.student.id).toBe(searchStudentRecordId);
+    expect(result.student.studentId).toBe(searchStudentUniversityId);
+  });
+
+  it("matches patientNumber case-insensitively", async () => {
+    const result = await searchStudentByIdentifier({
+      query: searchStudentPatientNumber.toLowerCase(),
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || !result.found) return;
+    expect(result.student.id).toBe(searchStudentRecordId);
+    expect(result.student.patientNumber).toBe(searchStudentPatientNumber);
+  });
+
+  it("returns found: false for non-matching or partial substrings", async () => {
+    const partial = await searchStudentByIdentifier({
+      query: searchStudentUniversityId.slice(0, 6),
+    });
+    expect(partial).toEqual({ ok: true, found: false, student: null });
+
+    const missing = await searchStudentByIdentifier({
+      query: "NONEXISTENT-999999",
+    });
+    expect(missing).toEqual({ ok: true, found: false, student: null });
+  });
+
+  it("excludes visits, medicalRecord, and prescriptions from search and non-doctor profile queries", async () => {
+    const searchRes = await searchStudentByIdentifier({
+      query: searchStudentUniversityId,
+    });
+    expect(searchRes.ok).toBe(true);
+    if (searchRes.ok && searchRes.found) {
+      expect(searchRes.student).not.toHaveProperty("visits");
+      expect(searchRes.student).not.toHaveProperty("medicalRecord");
+      expect(searchRes.student).not.toHaveProperty("prescriptions");
+    }
+
+    const profileRes = await getStudentProfileById(searchStudentRecordId);
+    expect(profileRes.ok).toBe(true);
+    if (profileRes.ok) {
+      expect(profileRes.student).not.toHaveProperty("visits");
+      expect(profileRes.student).not.toHaveProperty("medicalRecord");
+      expect(profileRes.student).not.toHaveProperty("prescriptions");
+    }
+  });
+
+  it("returns clinical history and inserts MEDICAL_HISTORY_VIEWED AuditLog for DOCTOR", async () => {
+    mockRequireRole.mockResolvedValue({
+      id: doctorId,
+      role: "DOCTOR",
+      isActive: true,
+    });
+
+    const historyRes = await getPatientHistory(searchStudentRecordId);
+    expect(historyRes.ok).toBe(true);
+    if (!historyRes.ok) return;
+
+    expect(historyRes.student.id).toBe(searchStudentRecordId);
+    expect(historyRes.visits).toHaveLength(1);
+    expect(historyRes.visits[0]?.medicalRecord?.diagnosis).toBe(
+      "Tension headache",
+    );
+
+    const auditEntry = await prisma.auditLog.findFirst({
+      where: {
+        userId: doctorId,
+        action: AuditAction.MEDICAL_HISTORY_VIEWED,
+        resourceType: "Student",
+        resourceId: searchStudentRecordId,
+      },
+    });
+    expect(auditEntry).not.toBeNull();
   });
 });
