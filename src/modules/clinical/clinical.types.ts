@@ -57,3 +57,41 @@ export type PatientHistoryResult =
       code: "VALIDATION_ERROR" | "NOT_FOUND";
       error: string;
     };
+
+export interface ActiveConsultationVisit {
+  id: string;
+  studentId: string;
+  doctorId: string;
+  reason: string;
+  status: "WITH_DOCTOR";
+  createdAt: Date;
+}
+
+export type ConsultationContextResult =
+  | {
+      ok: true;
+      visit: ActiveConsultationVisit;
+      student: PatientDemographics;
+      previousVisits: ClinicalVisitHistoryItem[];
+    }
+  | {
+      ok: false;
+      code:
+        | "VALIDATION_ERROR"
+        | "NOT_FOUND"
+        | "FORBIDDEN"
+        | "CONFLICT"
+        | "ALREADY_COMPLETED";
+      error: string;
+      studentId?: string;
+    };
+
+export type ConsultationSubmitResult =
+  | {
+      ok: true;
+    }
+  | {
+      ok: false;
+      error: string;
+      fieldErrors?: Record<string, string>;
+    };

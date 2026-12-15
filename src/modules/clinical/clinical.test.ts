@@ -6,12 +6,18 @@ const {
   mockRequireRole,
   mockTransaction,
   mockStudentFindUnique,
+  mockStudentFindUniqueOrThrow,
+  mockVisitFindUnique,
+  mockVisitUpdateMany,
   mockRecordAuditLog,
   mockTransitionVisitStatus,
 } = vi.hoisted(() => ({
   mockRequireRole: vi.fn(),
   mockTransaction: vi.fn(),
   mockStudentFindUnique: vi.fn(),
+  mockStudentFindUniqueOrThrow: vi.fn(),
+  mockVisitFindUnique: vi.fn(),
+  mockVisitUpdateMany: vi.fn(),
   mockRecordAuditLog: vi.fn(),
   mockTransitionVisitStatus: vi.fn(),
 }));
@@ -61,8 +67,13 @@ vi.mock("@/modules/visits/visit.service", () => ({
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth";
 import { GET } from "@/app/api/doctor/patients/[studentId]/history/route";
 import {
+  consultationInputSchema,
+  prescriptionInputSchema,
+} from "./clinical.schema";
+import {
   CLINICAL_STUDENT_SELECT,
   CLINICAL_VISIT_HISTORY_SELECT,
+  getConsultationContext,
   getPatientHistory,
   startDoctorVisit,
 } from "./clinical.service";
@@ -123,6 +134,11 @@ describe("clinical module unit & RBAC tests", () => {
         callback({
           student: {
             findUnique: mockStudentFindUnique,
+            findUniqueOrThrow: mockStudentFindUniqueOrThrow,
+          },
+          visit: {
+            findUnique: mockVisitFindUnique,
+            updateMany: mockVisitUpdateMany,
           },
         }),
     );
@@ -309,6 +325,252 @@ describe("clinical module unit & RBAC tests", () => {
         "visit_1",
         { status: "WITH_DOCTOR" },
       );
+    });
+  });
+
+  describe("consultation & prescription Zod schemas", () => {
+    it("rejects empty or whitespace-only diagnosis", () => {
+      const result = consultationInputSchema.safeParse({
+        diagnosis: "   ",
+        notes: "",
+        prescriptions: [],
+      });
+
+      expect(result.success).toBe(false);
+    });
+
+    it("accepts diagnosis with optional notes and 0 prescriptions, trimming and normalizing blanks", () => {
+      const result = consultationInputSchema.safeParse({
+        diagnosis: "  Acute pharyngitis  ",
+        notes: "   ",
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.diagnosis).toBe("Acute pharyngitis");
+        expect(result.data.notes).toBeUndefined();
+        expect(result.data.prescriptions).toEqual([]);
+      }
+    });
+
+    it("rejects prescription row missing medication, dosage, frequency, or duration", () => {
+      const missingMedication = prescriptionInputSchema.safeParse({
+        medication: " ",
+        dosage: "500mg",
+        frequency: "Every 8 hours",
+        duration: "5 days",
+      });
+      expect(missingMedication.success).toBe(false);
+
+      const missingDosage = prescriptionInputSchema.safeParse({
+        medication: "Amoxicillin",
+        dosage: "",
+        frequency: "Every 8 hours",
+        duration: "5 days",
+      });
+      expect(missingDosage.success).toBe(false);
+
+      const missingFrequency = prescriptionInputSchema.safeParse({
+        medication: "Amoxicillin",
+        dosage: "500mg",
+        frequency: "",
+        duration: "5 days",
+      });
+      expect(missingFrequency.success).toBe(false);
+
+      const missingDuration = prescriptionInputSchema.safeParse({
+        medication: "Amoxicillin",
+        dosage: "500mg",
+        frequency: "Every 8 hours",
+        duration: "",
+      });
+      expect(missingDuration.success).toBe(false);
+    });
+
+    it("trims prescription fields and normalizes empty instructions to undefined", () => {
+      const result = consultationInputSchema.safeParse({
+        diagnosis: "Bacterial tonsillitis",
+        notes: "  Follow up in 5 days  ",
+        prescriptions: [
+          {
+            medication: "  Amoxicillin  ",
+            dosage: " 500mg ",
+            frequency: " Every 8 hours ",
+            duration: " 7 days ",
+            instructions: "   ",
+          },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.notes).toBe("Follow up in 5 days");
+        expect(result.data.prescriptions[0]).toEqual({
+          medication: "Amoxicillin",
+          dosage: "500mg",
+          frequency: "Every 8 hours",
+          duration: "7 days",
+          instructions: undefined,
+        });
+      }
+    });
+  });
+
+  describe("getConsultationContext service", () => {
+    it("throws UnauthorizedError (401) when unauthenticated", async () => {
+      mockRequireRole.mockRejectedValue(new UnauthorizedError());
+
+      await expect(getConsultationContext("visit_1")).rejects.toBeInstanceOf(
+        UnauthorizedError,
+      );
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it("throws ForbiddenError (403) for RECEPTIONIST and ADMIN", async () => {
+      mockRequireRole.mockRejectedValue(
+        new ForbiddenError("Insufficient role permissions"),
+      );
+
+      await expect(getConsultationContext("visit_1")).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
+      expect(mockRequireRole).toHaveBeenCalledWith(["DOCTOR"]);
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it("returns VALIDATION_ERROR for blank visitId", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+
+      const result = await getConsultationContext("   ");
+
+      expect(result).toEqual({
+        ok: false,
+        code: "VALIDATION_ERROR",
+        error: "Invalid visit identifier.",
+      });
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
+
+    it("returns NOT_FOUND when visit does not exist", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+      mockVisitFindUnique.mockResolvedValue(null);
+
+      const result = await getConsultationContext("missing_visit");
+
+      expect(result).toEqual({
+        ok: false,
+        code: "NOT_FOUND",
+        error: "Visit was not found.",
+      });
+      expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    });
+
+    it("returns ALREADY_COMPLETED with studentId when visit is COMPLETED", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+      mockVisitFindUnique.mockResolvedValue({
+        id: "visit_2",
+        studentId: "stu_1",
+        doctorId: "doc_1",
+        reason: "Headache",
+        status: "COMPLETED",
+        createdAt: new Date("2026-12-10T09:00:00.000Z"),
+      });
+
+      const result = await getConsultationContext("visit_2");
+
+      expect(result).toEqual({
+        ok: false,
+        code: "ALREADY_COMPLETED",
+        error: "This visit has already been completed.",
+        studentId: "stu_1",
+      });
+      expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    });
+
+    it("returns FORBIDDEN when WITH_DOCTOR visit belongs to another doctor", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+      mockVisitFindUnique.mockResolvedValue({
+        id: "visit_3",
+        studentId: "stu_1",
+        doctorId: "doc_other",
+        reason: "Fever",
+        status: "WITH_DOCTOR",
+        createdAt: new Date("2026-12-10T09:00:00.000Z"),
+      });
+
+      const result = await getConsultationContext("visit_3");
+
+      expect(result).toEqual({
+        ok: false,
+        code: "FORBIDDEN",
+        error: "This visit is currently assigned to another doctor.",
+      });
+      expect(mockStudentFindUniqueOrThrow).not.toHaveBeenCalled();
+      expect(mockRecordAuditLog).not.toHaveBeenCalled();
+    });
+
+    it("transitions WAITING visit to WITH_DOCTOR and logs VISIT_STARTED + MEDICAL_HISTORY_VIEWED", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+      mockVisitFindUnique.mockResolvedValue({
+        id: "visit_active",
+        studentId: "stu_1",
+        doctorId: null,
+        reason: "Sore throat",
+        status: "WAITING",
+        createdAt: new Date("2026-12-15T08:00:00.000Z"),
+      });
+      mockVisitUpdateMany.mockResolvedValue({ count: 1 });
+      mockStudentFindUniqueOrThrow.mockResolvedValue(SAMPLE_STUDENT_HISTORY);
+
+      const result = await getConsultationContext("visit_active");
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.visit.status).toBe("WITH_DOCTOR");
+        expect(result.visit.doctorId).toBe("doc_1");
+        expect(result.student.id).toBe("stu_1");
+        expect(result.previousVisits).toHaveLength(1);
+      }
+
+      expect(mockVisitUpdateMany).toHaveBeenCalledWith({
+        where: { id: "visit_active", status: "WAITING" },
+        data: { status: "WITH_DOCTOR", doctorId: "doc_1" },
+      });
+      expect(mockRecordAuditLog).toHaveBeenNthCalledWith(1, expect.anything(), {
+        userId: "doc_1",
+        action: "VISIT_STARTED",
+        resourceType: "Visit",
+        resourceId: "visit_active",
+      });
+      expect(mockRecordAuditLog).toHaveBeenNthCalledWith(2, expect.anything(), {
+        userId: "doc_1",
+        action: "MEDICAL_HISTORY_VIEWED",
+        resourceType: "Student",
+        resourceId: "stu_1",
+      });
+    });
+
+    it("returns CONFLICT when WAITING visit was claimed concurrently", async () => {
+      mockRequireRole.mockResolvedValue(DOCTOR_USER);
+      mockVisitFindUnique.mockResolvedValue({
+        id: "visit_race",
+        studentId: "stu_1",
+        doctorId: null,
+        reason: "Cough",
+        status: "WAITING",
+        createdAt: new Date("2026-12-15T08:00:00.000Z"),
+      });
+      mockVisitUpdateMany.mockResolvedValue({ count: 0 });
+
+      const result = await getConsultationContext("visit_race");
+
+      expect(result).toEqual({
+        ok: false,
+        code: "CONFLICT",
+        error:
+          "This visit was claimed or updated concurrently. Please refresh the queue.",
+      });
+      expect(mockRecordAuditLog).not.toHaveBeenCalled();
     });
   });
 });
