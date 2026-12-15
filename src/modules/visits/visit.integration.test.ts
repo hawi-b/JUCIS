@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import {
   createVisit,
   getTodayQueue,
+  removeWaitingVisit,
   transitionVisitStatus,
 } from "./visit.service";
 
@@ -320,5 +321,88 @@ describe("visits module integration (Postgres)", () => {
     expect(finalVisit?.status).toBe("COMPLETED");
     expect(finalVisit?.doctorId).toBe(doctorAId);
     expect(finalVisit?.completedAt).not.toBeNull();
+  });
+
+  it("deletes a WAITING visit and atomically writes VISIT_REMOVED AuditLog", async () => {
+    const student = await createTestStudent("REMOVE_WAITING");
+    const created = await createVisit(receptionistId, {
+      studentId: student.id,
+      reason: "Checked in by mistake",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdVisitIds.push(created.visit.id);
+
+    const removed = await removeWaitingVisit(receptionistId, created.visit.id);
+    expect(removed).toEqual({ ok: true, deletedId: created.visit.id });
+
+    const visitInDb = await prisma.visit.findUnique({
+      where: { id: created.visit.id },
+    });
+    expect(visitInDb).toBeNull();
+
+    const audit = await prisma.auditLog.findFirst({
+      where: {
+        action: "VISIT_REMOVED",
+        resourceType: "Visit",
+        resourceId: created.visit.id,
+        userId: receptionistId,
+      },
+    });
+    expect(audit).not.toBeNull();
+  });
+
+  it("returns CONFLICT and leaves Visit and AuditLog untouched when removing WITH_DOCTOR or COMPLETED visit", async () => {
+    const student = await createTestStudent("REMOVE_CONFLICT");
+    const created = await createVisit(receptionistId, {
+      studentId: student.id,
+      reason: "Active consultation",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdVisitIds.push(created.visit.id);
+
+    const started = await transitionVisitStatus(doctorAId, created.visit.id, {
+      status: "WITH_DOCTOR",
+    });
+    expect(started.ok).toBe(true);
+
+    const removeActive = await removeWaitingVisit(
+      receptionistId,
+      created.visit.id,
+    );
+    expect(removeActive.ok).toBe(false);
+    if (!removeActive.ok) {
+      expect(removeActive.code).toBe("CONFLICT");
+    }
+
+    const completed = await transitionVisitStatus(doctorAId, created.visit.id, {
+      status: "COMPLETED",
+    });
+    expect(completed.ok).toBe(true);
+
+    const removeCompleted = await removeWaitingVisit(
+      receptionistId,
+      created.visit.id,
+    );
+    expect(removeCompleted.ok).toBe(false);
+    if (!removeCompleted.ok) {
+      expect(removeCompleted.code).toBe("CONFLICT");
+    }
+
+    const visitInDb = await prisma.visit.findUnique({
+      where: { id: created.visit.id },
+      select: { status: true },
+    });
+    expect(visitInDb?.status).toBe("COMPLETED");
+
+    const removedAudit = await prisma.auditLog.findFirst({
+      where: {
+        action: "VISIT_REMOVED",
+        resourceType: "Visit",
+        resourceId: created.visit.id,
+      },
+    });
+    expect(removedAudit).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import {
 import type {
   CreateVisitResult,
   GetQueueResult,
+  RemoveVisitResult,
   TodayVisitCounts,
   TransitionVisitResult,
 } from "./visit.types";
@@ -308,5 +309,74 @@ export async function transitionVisitStatus(
     });
 
     return { ok: true, visit: updated };
+  });
+}
+
+/**
+ * Removes a `WAITING` visit from today's queue and records `VISIT_REMOVED`
+ * atomically inside a Prisma transaction.
+ */
+export async function removeWaitingVisit(
+  actorId: string,
+  rawVisitId: string,
+): Promise<RemoveVisitResult> {
+  const parsedId = visitIdSchema.safeParse(rawVisitId);
+  if (!parsedId.success) {
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      error: "Invalid visit identifier.",
+      fieldErrors: extractFieldErrors(parsedId.error.issues, "visitId"),
+    };
+  }
+
+  const visitId = parsedId.data;
+
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.visit.findUnique({
+      where: { id: visitId },
+      select: { id: true, status: true },
+    });
+
+    if (!existing) {
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        error: "Visit was not found.",
+      };
+    }
+
+    if (existing.status !== "WAITING") {
+      return {
+        ok: false,
+        code: "CONFLICT",
+        error: "Only WAITING visits can be removed from the queue.",
+      };
+    }
+
+    const deleted = await tx.visit.deleteMany({
+      where: {
+        id: visitId,
+        status: "WAITING",
+      },
+    });
+
+    if (deleted.count === 0) {
+      return {
+        ok: false,
+        code: "CONFLICT",
+        error:
+          "Visit status was modified concurrently. Please refresh and try again.",
+      };
+    }
+
+    await recordAuditLog(tx, {
+      userId: actorId,
+      action: AuditAction.VISIT_REMOVED,
+      resourceType: "Visit",
+      resourceId: visitId,
+    });
+
+    return { ok: true, deletedId: visitId };
   });
 }
