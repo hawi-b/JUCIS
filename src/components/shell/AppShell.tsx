@@ -65,7 +65,9 @@ export function AppShell({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2 rounded-full bg-white/15 p-1 backdrop-blur-xs">
-            <RoleNav items={navItems} />
+            <React.Suspense fallback={null}>
+              <RoleNav items={navItems} />
+            </React.Suspense>
             {authStatus === "authenticated" && user ? (
               <div className="flex items-center gap-1.5 pl-2">
                 <span className="hidden sm:inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white">
