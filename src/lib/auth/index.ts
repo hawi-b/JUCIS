@@ -81,3 +81,42 @@ export async function requireRole(allowedRoles: readonly Role[]): Promise<User> 
   }
   return user;
 }
+
+export type ShellAuthState =
+  | {
+      status: "authenticated";
+      user: Pick<User, "id" | "name" | "role">;
+    }
+  | {
+      status: "unauthenticated";
+    }
+  | {
+      status: "forbidden";
+      message: string;
+    };
+
+/**
+ * Safely resolves the current user's shell auth state without throwing on
+ * unauthenticated, unprovisioned, or inactive sessions.
+ */
+export async function getShellAuthState(): Promise<ShellAuthState> {
+  try {
+    const user = await getCurrentUser();
+    return {
+      status: "authenticated",
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+      },
+    };
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return { status: "unauthenticated" };
+    }
+    if (error instanceof ForbiddenError) {
+      return { status: "forbidden", message: error.message };
+    }
+    throw error;
+  }
+}
