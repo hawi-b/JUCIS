@@ -8,3 +8,4 @@
 | #6 | Visit model, status transitions and visit API | `feat/issue-6-visit-api` | #27 | Merged | 2026-12-15 | `src/modules/visits/*`, `/api/visits`, `/api/visits/[id]/status`, FIFO queue, 409 guards |
 | #7 | Doctor dashboard and patient history, mobile first | `feat/issue-7-doctor-dashboard-history` | #28 | Merged | 2026-12-15 | `src/modules/clinical/*`, `/doctor`, `/doctor/patients/[studentId]`, `MEDICAL_HISTORY_VIEWED` |
 | #8 | Authentication, roles and server-side authorization | `feat/issue-8-auth-rbac` | #29 | Merged | 2026-12-15 | `src/lib/auth/*`, `src/proxy.ts`, `/api/auth/me`, `/sign-in`, 401/403 RBAC tests |
+| #9 | Reception dashboard and waiting queue | `feat/issue-9-reception-dashboard` | #30 | Merged | 2026-12-15 | `/reception`, `DELETE /api/visits/[id]`, `VISIT_REMOVED`, live queue updates |
