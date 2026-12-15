@@ -5,3 +5,4 @@
 | — | Harness Baseline | `main` | — | Merged | 2026-12-15 | `AGENTS.md`, `docs/*`, `vitest.config.ts`, `src/lib/*` |
 | #3 | Design system, app shell and role navigation | `feat/issue-3-design-system-shell` | #25 | Merged | 2026-12-15 | `src/components/ui/*`, `src/components/shell/*`, `src/modules/navigation/nav.ts`, `getShellAuthState()` |
 | #4 | Student registration and Patient Number | `feat/issue-4-student-registration` | #26 | Merged | 2026-12-15 | `src/modules/students/*`, `patient_number_seq`, `STUDENT_CREATED`, `/reception/students/new` |
+| #6 | Visit model, status transitions and visit API | `feat/issue-6-visit-api` | #27 | Merged | 2026-12-15 | `src/modules/visits/*`, `/api/visits`, `/api/visits/[id]/status`, FIFO queue, 409 guards |
