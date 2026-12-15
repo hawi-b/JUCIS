@@ -6,6 +6,7 @@ import { getPatientHistory } from "@/modules/clinical/clinical.service";
 import { PatientHistoryView } from "@/modules/clinical/components/PatientHistoryView";
 import { getStudentProfileById } from "@/modules/students/student.service";
 import { StudentProfileView } from "@/modules/students/components/StudentProfileView";
+import { AddToWaitingQueueForm } from "@/modules/visits/components/AddToWaitingQueueForm";
 import { AppShell } from "@/components/shell/AppShell";
 import { EmptyState, ErrorState } from "@/components/ui";
 
@@ -125,11 +126,20 @@ async function StudentProfileContent({
 
   return (
     <AppShell navItems={navItems} user={user} authStatus="authenticated">
-      <StudentProfileView
-        student={result.student}
-        backHref={backHref}
-        backLabel={backLabel}
-      />
+      <div className="space-y-6">
+        <StudentProfileView
+          student={result.student}
+          backHref={backHref}
+          backLabel={backLabel}
+        />
+        {user.role === "RECEPTIONIST" ? (
+          <AddToWaitingQueueForm
+            studentId={result.student.id}
+            patientNumber={result.student.patientNumber}
+            studentName={`${result.student.firstName} ${result.student.lastName}`}
+          />
+        ) : null}
+      </div>
     </AppShell>
   );
 }
