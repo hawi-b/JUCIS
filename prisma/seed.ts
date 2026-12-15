@@ -13,9 +13,10 @@ const prisma = new PrismaClient({
 
 async function main() {
   const staff = [
-    { id: "seed-user-1", name: "Test Receptionist", email: "reception@example.test", role: Role.RECEPTIONIST },
-    { id: "seed-user-2", name: "Test Doctor", email: "doctor@example.test", role: Role.DOCTOR },
-    { id: "seed-user-3", name: "Test Admin", email: "admin@example.test", role: Role.ADMIN },
+    { id: "seed-user-1", name: "Test Receptionist", email: "reception@example.test", role: Role.RECEPTIONIST, isActive: true },
+    { id: "seed-user-2", name: "Test Doctor", email: "doctor@example.test", role: Role.DOCTOR, isActive: true },
+    { id: "seed-user-3", name: "Test Admin", email: "admin@example.test", role: Role.ADMIN, isActive: true },
+    { id: "seed-user-4", name: "Inactive Staff", email: "inactive@example.test", role: Role.DOCTOR, isActive: false },
   ];
   for (const u of staff) {
     await prisma.user.upsert({ where: { email: u.email }, update: {}, create: u });

@@ -16,9 +16,11 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     env:
-      # Dummy values: prisma.config.ts reads DIRECT_URL when it loads, even for generate.
+      # Dummy values: prisma.config.ts reads DIRECT_URL when it loads, and Next build/env validation may read Clerk keys.
       DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktZHVtbXkuY2xlcmsuYWNjb3VudHMuZGV2JA
+      CLERK_SECRET_KEY: sk_test_ci_dummy_secret_key_for_build
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
