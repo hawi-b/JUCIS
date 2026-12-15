@@ -10,3 +10,4 @@
 | #8 | Authentication, roles and server-side authorization | `feat/issue-8-auth-rbac` | #29 | Merged | 2026-12-15 | `src/lib/auth/*`, `src/proxy.ts`, `/api/auth/me`, `/sign-in`, 401/403 RBAC tests |
 | #9 | Reception dashboard and waiting queue | `feat/issue-9-reception-dashboard` | #30 | Merged | 2026-12-15 | `/reception`, `DELETE /api/visits/[id]`, `VISIT_REMOVED`, live queue updates |
 | #10 | Student search and patient profile | `feat/issue-10-student-search-profile` | #31 | Merged | 2026-12-15 | `POST /api/students/search`, `GET /api/students/[id]`, `/students/[id]`, role-scoped profile |
+| #11 | Visit creation flow for reception | `feat/issue-11-visit-creation-flow` | #32 | Merged | 2026-12-15 | `AddToWaitingQueueForm`, first-time & returning flows, Scenario 1 & 3 tests |
