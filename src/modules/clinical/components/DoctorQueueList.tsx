@@ -103,7 +103,7 @@ export function DoctorQueueList({
         return;
       }
 
-      router.push(`/doctor/patients/${item.student.id}`);
+      router.push(`/doctor/visits/${item.id}`);
       router.refresh();
     } catch {
       setErrorMessage(
@@ -255,10 +255,10 @@ export function DoctorQueueList({
                           </Button>
                         ) : isMine ? (
                           <Link
-                            href={`/doctor/patients/${item.student.id}`}
+                            href={`/doctor/visits/${item.id}`}
                             className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#163E9C] to-[#2563EB] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:from-[#133485] hover:to-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto dark:focus-visible:outline-blue-400"
                           >
-                            Open Patient
+                            Open Consultation
                           </Link>
                         ) : (
                           <Link
