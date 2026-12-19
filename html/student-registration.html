@@ -91,19 +91,7 @@
         </form>
     </div>
 
-    <script>
-        const registrationForm = document.getElementById("registrationForm");
-        const formStatus = document.getElementById("formStatus");
-
-        registrationForm.addEventListener("submit", function (event) {
-            event.preventDefault();
-
-            if (registrationForm.checkValidity()) {
-                formStatus.textContent =
-                    "Form validated successfully! Ready for registration.";
-            }
-        });
-    </script>
+    <script src="index.js"></script>
 </body>
 
 </html>
