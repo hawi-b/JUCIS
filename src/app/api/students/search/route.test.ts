@@ -36,10 +36,10 @@ vi.mock("@/modules/students/student.service", () => ({
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth";
 import { POST } from "./route";
 
-function buildPostRequest(body: string) {
+function buildPostRequest(body: string, headers: Record<string, string> = {}) {
   return new Request("http://localhost/api/students/search", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body,
   });
 }
@@ -47,6 +47,8 @@ function buildPostRequest(body: string) {
 describe("POST /api/students/search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const g = globalThis as typeof globalThis & { __jucisRateLimitStore__?: Map<string, unknown> };
+    g.__jucisRateLimitStore__ = new Map();
   });
 
   it("returns 401 with Cache-Control: no-store when unauthenticated", async () => {
@@ -136,3 +138,34 @@ describe("POST /api/students/search", () => {
     }
   });
 });
+
+  it("returns 429 when rate limit is exceeded", async () => {
+    mockRequireRole.mockResolvedValue({
+      id: "user_rec_1",
+      role: "RECEPTIONIST",
+      isActive: true,
+    });
+    mockSearchStudentByIdentifier.mockResolvedValue({
+      ok: true,
+      found: false,
+      student: null,
+    });
+
+    let lastStatus = 200;
+    for (let i = 0; i < 35; i++) {
+      const response = await POST(
+        buildPostRequest(JSON.stringify({ query: "RU1234/14" }), {
+          "x-forwarded-for": "203.0.113.10",
+        }),
+      );
+      lastStatus = response.status;
+      if (lastStatus === 429) {
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+        expect(response.headers.get("Retry-After")).toBeTruthy();
+        const payload = (await response.json()) as { error: string };
+        expect(payload.error).toMatch(/Too many requests/i);
+        return;
+      }
+    }
+    expect(lastStatus).toBe(429);
+  });

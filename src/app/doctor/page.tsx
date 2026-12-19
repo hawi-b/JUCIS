@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getShellAuthState } from "@/lib/auth";
 import { getNavItemsForRole } from "@/modules/navigation/nav";
+import { formatClinicTodayLabel } from "@/modules/visits/visit.counts";
 import { getTodayQueue } from "@/modules/visits/visit.service";
 import {
   DoctorQueueList,
@@ -18,15 +19,6 @@ import {
   ErrorState,
   Tag,
 } from "@/components/ui";
-
-function formatTodayLabel(): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date());
-}
 
 function DoctorShellSkeleton() {
   return (
@@ -127,7 +119,7 @@ async function DoctorDashboardContent() {
       : null,
   }));
 
-  const todayLabel = formatTodayLabel();
+  const todayLabel = formatClinicTodayLabel();
 
   return (
     <AppShell navItems={navItems} user={user} authStatus="authenticated">

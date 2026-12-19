@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma, Role } from "@/generated/prisma/client";
 import { AuditAction, recordAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/db";
+import { getAddisAbabaDayBounds, getTodayVisitCounts } from "./visit.counts";
 import {
   createVisitSchema,
   updateVisitStatusSchema,
@@ -16,7 +17,6 @@ import type {
   CreateVisitResult,
   GetQueueResult,
   RemoveVisitResult,
-  TodayVisitCounts,
   TransitionVisitResult,
 } from "./visit.types";
 
@@ -69,6 +69,7 @@ function extractFieldErrors(
 
 /**
  * Computes half-open `[startOfDay, startOfNextDay)` UTC bounds for same-day queue queries.
+ * @deprecated Use getAddisAbabaDayBounds (Africa/Addis_Ababa) for clinic "today".
  */
 export function getUtcDayBounds(referenceDate = new Date()): {
   startOfDay: Date;
@@ -86,7 +87,8 @@ export function getUtcDayBounds(referenceDate = new Date()): {
 
 /**
  * Creates a `WAITING` visit for an existing student, preventing duplicate open visits
- * for the same student on the same UTC day and logging `VISIT_CREATED` atomically.
+ * for the same student on the same clinic day (Africa/Addis_Ababa) and logging
+ * `VISIT_CREATED` atomically.
  */
 export async function createVisit(
   actorId: string,
@@ -103,7 +105,7 @@ export async function createVisit(
   }
 
   const { studentId, reason } = parsed.data;
-  const { startOfDay, startOfNextDay } = getUtcDayBounds();
+  const { startOfDay, startOfNextDay } = getAddisAbabaDayBounds();
 
   return prisma.$transaction(async (tx) => {
     const student = await tx.student.findUnique({
@@ -164,35 +166,12 @@ export async function createVisit(
  * Returns today's visit queue counts, and for `RECEPTIONIST` / `DOCTOR`, the ordered
  * active queue items (`WAITING` and `WITH_DOCTOR`, FIFO by `createdAt`).
  * `ADMIN` receives aggregate counts only.
+ * "Today" is computed in Africa/Addis_Ababa.
  */
 export async function getTodayQueue(role: Role): Promise<GetQueueResult> {
-  const { startOfDay, startOfNextDay } = getUtcDayBounds();
+  const { startOfDay, startOfNextDay } = getAddisAbabaDayBounds();
   const createdAtRange = { gte: startOfDay, lt: startOfNextDay };
-
-  const grouped = await prisma.visit.groupBy({
-    by: ["status"],
-    where: { createdAt: createdAtRange },
-    _count: { _all: true },
-  });
-
-  const counts: TodayVisitCounts = {
-    waiting: 0,
-    withDoctor: 0,
-    completed: 0,
-    total: 0,
-  };
-
-  for (const row of grouped) {
-    const count = row._count._all;
-    counts.total += count;
-    if (row.status === "WAITING") {
-      counts.waiting = count;
-    } else if (row.status === "WITH_DOCTOR") {
-      counts.withDoctor = count;
-    } else if (row.status === "COMPLETED") {
-      counts.completed = count;
-    }
-  }
+  const counts = await getTodayVisitCounts();
 
   if (role === "ADMIN") {
     return { counts };
