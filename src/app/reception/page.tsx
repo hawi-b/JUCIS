@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getShellAuthState } from "@/lib/auth";
 import { getNavItemsForRole } from "@/modules/navigation/nav";
+import { formatClinicTodayLabel } from "@/modules/visits/visit.counts";
 import { getTodayQueue } from "@/modules/visits/visit.service";
 import {
   ReceptionDashboardClient,
@@ -9,15 +10,6 @@ import {
 } from "@/modules/visits/components/ReceptionDashboardClient";
 import { AppShell } from "@/components/shell/AppShell";
 import { EmptyState, ErrorState, Tag } from "@/components/ui";
-
-function formatTodayLabel(): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date());
-}
 
 function ReceptionShellSkeleton() {
   return (
@@ -123,7 +115,7 @@ async function ReceptionDashboardContent() {
       : null,
   }));
 
-  const todayLabel = formatTodayLabel();
+  const todayLabel = formatClinicTodayLabel();
 
   return (
     <AppShell navItems={navItems} user={user} authStatus="authenticated">
